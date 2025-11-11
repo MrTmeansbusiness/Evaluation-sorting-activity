@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>External Growth Evaluation - Card Sort</title>
+  <style>
+    :root{ --bg:#f8fafc; --panel:#ffffff; --accent:#1d4ed8; --accent-600:#2563eb; --ok:#16a34a; --bad:#dc2626; --muted:#64748b; --ring:#93c5fd; }
+    html,body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:#0f172a;line-height:1.45}
+    .container{max-width:1100px;margin:32px auto;padding:0 20px}
+    h1{font-size:clamp(22px,3.2vw,30px);margin:0 0 10px;letter-spacing:-0.01em}
+    .subtitle{color:var(--muted);margin-bottom:18px}
+
+    .board{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+    .col{background:var(--panel);border:1px solid #e5e7eb;border-radius:14px;padding:16px 16px 18px;box-shadow:0 6px 16px rgba(0,0,0,.05)}
+    .col h2{font-size:15px;margin:0 0 14px;color:#0f172a;border-bottom:1px solid #eef2f7;padding-bottom:8px}
+
+    .prompt{display:grid;gap:12px}
+    .prompt .slot{display:flex;align-items:center;min-height:62px;border:2px dashed #cbd5e1;border-radius:12px;padding:12px;background:#f8fafc;transition:background .15s,border-color .15s, box-shadow .15s}
+    .slot.dragover{background:#eef2ff;border-color:var(--accent);box-shadow:0 0 0 3px rgba(147,197,253,.6)}
+    .slot.filled{border-style:solid;background:#fff}
+
+    .bank{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+    .card{user-select:none;background:#f0fdfb;border:1px solid #99f6e4;border-radius:12px;padding:12px 12px;cursor:grab;box-shadow:0 1px 1px rgba(0,0,0,.03),0 8px 20px rgba(0,0,0,.03);transition:transform .12s ease, box-shadow .12s ease, background .2s}
+    .card:hover{transform:translateY(-1px);box-shadow:0 2px 2px rgba(0,0,0,.04),0 10px 22px rgba(0,0,0,.06)}
+    .card:active{cursor:grabbing}
+    .card[draggable="false"]{opacity:.65;cursor:not-allowed}
+
+    .controls{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+    button{appearance:none;border:1px solid #d1d5db;background:#fff;color:#0f172a;border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s, box-shadow .15s}
+    button:hover{background:#f9fafb}
+    button:focus{outline:none;box-shadow:0 0 0 3px var(--ring)}
+    button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+    button.primary:hover{background:var(--accent-600)}
+    .score{font-weight:700;margin-left:auto;color:var(--muted)}
+
+    .correct{outline:2px solid var(--ok)}
+    .incorrect{outline:2px solid var(--bad)}
+
+    .legend{font-size:13px;color:var(--muted)}
+
+    .step-label{display:inline-block;font-size:12px;color:#1f2937;background:#e0e7ff;border:1px solid #c7d2fe;border-radius:999px;padding:2px 8px;margin-top:6px;width:max-content}
+
+    @media (max-width: 1000px){ .board{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Evaluate: A chocolate manufacturer should use external methods of growth to successfully achieve its objectives.</h1>
+    <div class="subtitle">Drag and drop the sentences to build a strong argument chain for each side (For and Against). Steps: Point → Application → Analysis → Consequence → Evaluation → Judgement.</div>
+
+    <div class="controls">
+      <button id="check" class="primary">Check answers</button>
+      <button id="reset">Reset</button>
+      <button id="show">Show answers</button>
+      <div id="score" class="score" aria-live="polite"></div>
+    </div>
+
+    <div class="board" id="board" aria-describedby="legend">
+      <div class="col">
+        <h2>For external growth</h2>
+        <div class="prompt" id="prompts_for"></div>
+      </div>
+      <div class="col">
+        <h2>Against external growth</h2>
+        <div class="prompt" id="prompts_against"></div>
+      </div>
+      <div class="col">
+        <h2>Card bank</h2>
+        <div class="bank" id="bank" aria-label="Answer cards"></div>
+        <div class="legend" id="legend">Drag a card from the bank into each slot. You can drag a placed card back out to change it.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Two chains of 6 steps each: Point, Application, Analysis, Consequence, Evaluation, Judgement
+    const DATA_FOR = [
+      { id: 'for1', step: 'Point', prompt: 'Point:', answer: 'External growth eliminates a competitor' },
+      { id: 'for2', step: 'Application', prompt: 'Application:', answer: 'For example, if a chocolate manufacturer like Cadbury took over Nestlé' },
+      { id: 'for3', step: 'Analysis', prompt: 'Analysis:', answer: 'This would increase market share' },
+      { id: 'for4', step: 'Consequence', prompt: 'Consequence:', answer: 'Consequently, greater revenues and thus greater profit' },
+      { id: 'for5', step: 'Evaluation', prompt: 'Evaluation:', answer: 'Depends on how the takeover was financed; if financed by debt, finance costs may rise more than revenues' },
+      { id: 'for6', step: 'Judgement', prompt: 'Judgement:', answer: 'Given Cadbury and Nestlé are similarly large, established European leaders with strong cash flows, financing is likely manageable; overall, external growth is likely to achieve objectives' },
+    ];
+
+    const DATA_AGAINST = [
+      { id: 'ag1', step: 'Point', prompt: 'Point:', answer: 'External growth can create integration problems and diseconomies of scale' },
+      { id: 'ag2', step: 'Application', prompt: 'Application:', answer: 'For example, combining Cadbury and Nestlé could mean clashing cultures and systems' },
+      { id: 'ag3', step: 'Analysis', prompt: 'Analysis:', answer: 'This could reduce efficiency and increase unit costs' },
+      { id: 'ag4', step: 'Consequence', prompt: 'Consequence:', answer: 'Consequently, profit margins may fall and objectives (e.g., profit or quality) may be missed' },
+      { id: 'ag5', step: 'Evaluation', prompt: 'Evaluation:', answer: 'Depends on post-merger integration and realized synergies; if managed well, costs may be controlled' },
+      { id: 'ag6', step: 'Judgement', prompt: 'Judgement:', answer: 'Because both firms are similar size with strong, distinct cultures and overlapping portfolios, integration risk is significant; benefits are unlikely unless integration is exceptionally well managed' },
+    ];
+
+    const $promptsFor = document.getElementById('prompts_for');
+    const $promptsAgainst = document.getElementById('prompts_against');
+    const $bank = document.getElementById('bank');
+    const $score = document.getElementById('score');
+
+    function el(tag, attrs={}, children=[]) {
+      const n = document.createElement(tag);
+      Object.entries(attrs).forEach(([k,v])=>{
+        if (k==='class') n.className = v;
+        else if(k==='text') n.textContent = v;
+        else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+        else n.setAttribute(k, v);
+      });
+      children.forEach(c=> n.appendChild(c));
+      return n;
+    }
+
+    function shuffle(arr){
+      const a = arr.slice();
+      for(let i=a.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+      }
+      return a;
+    }
+
+    function buildSlots(targetEl, rows){
+      targetEl.innerHTML = '';
+      rows.forEach(row => {
+        const label = el('div', { class:'card', draggable:'false', role:'textbox', 'aria-readonly':'true', style:'background:#f0f9ff;border-color:#bae6fd' }, [
+          el('div', { text: row.prompt + ' ' + row.step }),
+          el('div', { class:'step-label', text: row.step })
+        ]);
+        const slot = el('div', { class:'slot', 'data-slot-id': row.id, role:'listbox', 'aria-label': 'Drop area for '+row.step+' ('+row.id+')' });
+        const wrapper = el('div', {}, [label, slot]);
+        targetEl.appendChild(wrapper);
+        wireDrop(slot);
+      });
+    }
+
+    function buildBank(){
+      $bank.innerHTML='';
+      const cards = shuffle([...DATA_FOR.map(d=> d.answer), ...DATA_AGAINST.map(d=> d.answer)]);
+      cards.forEach((text)=>{
+        const c = el('div', { class:'card', draggable:'true', 'data-answer': text, role:'option', tabindex:'0', text });
+        wireDrag(c);
+        $bank.appendChild(c);
+      });
+    }
+
+    // Drag and drop logic
+    function wireDrag(card){
+      card.addEventListener('dragstart', e=>{
+        e.dataTransfer.setData('text/plain', card.getAttribute('data-answer'));
+        e.dataTransfer.effectAllowed = 'move';
+        setTimeout(()=> card.classList.add('dragging'));
+      });
+      card.addEventListener('dragend', ()=> card.classList.remove('dragging'));
+
+      // Keyboard move: Enter/Space toggles grabbed state (for accessibility)
+      card.addEventListener('keydown', (e)=>{
+        if(e.key==='Enter' || e.key===' '){
+          e.preventDefault();
+          card.setAttribute('aria-grabbed', card.getAttribute('aria-grabbed')==='true' ? 'false' : 'true');
+        }
+      });
+    }
+
+    function wireDrop(slot){
+      slot.addEventListener('dragover', e=>{ e.preventDefault(); slot.classList.add('dragover'); });
+      slot.addEventListener('dragleave', ()=> slot.classList.remove('dragover'));
+      slot.addEventListener('drop', e=>{
+        e.preventDefault();
+        slot.classList.remove('dragover');
+        const text = e.dataTransfer.getData('text/plain');
+        placeCardInSlot(text, slot);
+      });
+
+      // Allow clicking a slot to place currently dragging card (touch-friendly)
+      slot.addEventListener('click', ()=>{
+        const dragging = document.querySelector('.card.dragging');
+        if (dragging) placeCardInSlot(dragging.getAttribute('data-answer'), slot);
+      });
+    }
+
+    function placeCardInSlot(text, slot){
+      if (slot.firstElementChild){
+        $bank.appendChild(slot.firstElementChild);
+      }
+      const existing = [...document.querySelectorAll('.card')].find(c=> c.getAttribute('data-answer')===text && c.parentElement!==slot);
+      if (existing){
+        slot.appendChild(existing);
+        slot.classList.add('filled');
+      }
+      updateScore(true);
+    }
+
+    function checkAnswers(){
+      let correct = 0;
+      const all = [...DATA_FOR, ...DATA_AGAINST];
+      all.forEach(row => {
+        const slot = document.querySelector(`[data-slot-id="${row.id}"]`);
+        const card = slot.firstElementChild;
+        slot.classList.remove('correct','incorrect');
+        if(card && card.getAttribute('data-answer')===row.answer){
+          correct++; slot.classList.add('correct');
+        } else {
+          slot.classList.add('incorrect');
+        }
+      });
+      $score.textContent = `${correct} / ${all.length} correct`;
+    }
+
+    function showAnswers(){
+      document.querySelectorAll('.slot').forEach(s=>{
+        if(s.firstElementChild) $bank.appendChild(s.firstElementChild);
+        s.classList.remove('incorrect');
+      });
+      const all = [...DATA_FOR, ...DATA_AGAINST];
+      all.forEach(row =>{
+        const slot = document.querySelector(`[data-slot-id="${row.id}"]`);
+        const card = [...$bank.children].find(c=> c.getAttribute('data-answer')===row.answer);
+        if(card) slot.appendChild(card);
+        slot.classList.add('filled','correct');
+      });
+      updateScore();
+    }
+
+    function resetAll(){
+      document.querySelectorAll('.slot').forEach(s=>{
+        if(s.firstElementChild) $bank.appendChild(s.firstElementChild);
+        s.classList.remove('correct','incorrect','filled');
+      });
+      buildBank();
+      $score.textContent = '';
+    }
+
+    function updateScore(quiet=false){
+      const total = DATA_FOR.length + DATA_AGAINST.length;
+      const filled = [...document.querySelectorAll('.slot')].filter(s=> s.firstElementChild).length;
+      if(!quiet) $score.textContent = `${filled}/${total} placed`;
+    }
+
+    // Wire buttons
+    document.getElementById('check').addEventListener('click', checkAnswers);
+    document.getElementById('reset').addEventListener('click', resetAll);
+    document.getElementById('show').addEventListener('click', showAnswers);
+
+    // Init
+    buildSlots($promptsFor, DATA_FOR);
+    buildSlots($promptsAgainst, DATA_AGAINST);
+    buildBank();
+  </script>
+</body>
+</html>
